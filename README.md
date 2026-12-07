@@ -10,15 +10,6 @@ HaWoR hand pose + head SLAM → LeRobot dataset). The goal is a `--source grippe
 HaWoR hand pose with the gripper pose from the markers and keeps HaWoR's head-camera SLAM
 ([plan](docs/h2r_gripper_plan.md)).
 
-[![Real capture: egocentric head recording, side view and ego view of the reconstructed gripper and head camera](assets/preview_real.gif)](assets/preview_real.mp4)
-
-*Real capture, pick-and-place episode ([mp4](assets/preview_real.mp4)). **Left, RECORDING:** the egocentric head
-camera (DJI Osmo Nano, 4:3). **Middle, side view / right, ego view (chase camera behind the head):** the gripper pose
-from the ArUco markers (purple, with its TCP path) and the head camera from masked DROID-SLAM (orange, with its path).
-Bottom: gripper TCP position (x, y, z) and the jaw width from
-the gripper camera. No ground truth here; the 3D views are levelled with the gripper's own up axis and the table plane
-is placed approximately (display only).*
-
 [![Real two-gripper capture: head recording with both reconstructed grippers, front view and ego view](assets/preview_dual.gif)](assets/preview_dual.mp4)
 
 *Real two-gripper capture, box-folding episode ([mp4](assets/preview_dual.mp4), made with `scripts/dual_preview.py`).
@@ -40,7 +31,7 @@ Made with `scripts/episode_preview.py` + `scripts/preview_gripper.py --style pre
 |---|---|
 | `cad/`: gripper derived from the [Stanford UMI](https://umi-gripper.github.io/) CAD; pistol grip kept, trigger replaced by a thumb ring and an index ring on the finger holders; mirrors removed to make room for tags | CAD done and collision-checked, print files for a Bambu H2D in `cad/out_v3` ([print notes](docs/PRINT_NOTES.md)); **default top cover: the DJI action-cam cover** with the Osmo Nano hat-clip bracket (`cad/build_v4.py`, print files from `cad/export_dji_cover.py`), replacing the GoPro cover; printed and used for real captures |
 | `sim/`: synthetic head-camera episodes (textured CAD, ArUco stickers, hand stand-in, wood-grain table, object, head bob, tremor, blur, noise) in HaWoR's frame layout, with ground truth | working |
-| `umi_pipe/` + `scripts/gripper_pose.py`: subpixel ArUco → multi-tag PnP (SQPNP + LM, outlier rejection, single-tag disambiguation) → joint body + jaw refinement → jaw width → world TCP pose | working in sim and on real captures (body pose found in every frame of the real episode above, 2–3 px reprojection most of the time) |
+| `umi_pipe/` + `scripts/gripper_pose.py`: subpixel ArUco → multi-tag PnP (SQPNP + LM, outlier rejection, single-tag disambiguation) → joint body + jaw refinement → jaw width → world TCP pose | working in sim and on real captures (body pose found in every frame of the first real pick-and-place episode, 2–3 px reprojection most of the time) |
 | `scripts/preview_gripper.py` (+ `scripts/episode_preview.py` for a collection episode): the previews above, the gripper counterpart of HaWoR's MANO cam/world visualisation; side view, `--ego` chase view; runs on real episodes without ground truth | working |
 | `collection/`: 3-camera capture (head + 2 gripper/wrist cams) → audio sync → browser tagger → frame-exact clips → LeRobot v3.0 / v2.1, the h2r_collection flow without HaWoR ([details](collection/README.md)) | working: tested on the h2r_collection Sample session, a rendered capture and four real gripper captures (see [Real captures](#real-captures)) |
 | Trajectories in the dataset: `--state-source aruco` reconstructs the gripper TCP from the head clips (14-d h2r_collection layout); with sim ground truth the same dataset also gets `observation.state_gt` / `action_gt` | working in sim and on real captures: gripper value from the gripper (wrist) camera; causal EMA α 0.18 on the predicted pose, position and orientation (chosen by the h2r delta-noise criterion, `sim/ema_sweep.py`); head-camera motion from masked DROID-SLAM with Metric3D scale. Real capture: the mount-based jaw fit needs a calibrated gripper-camera mount and lens, so the gripper value there comes from `scripts/gripper_minmax.py` (jaw-tag image position normalised between the most open and most closed seen; a full open/close at the start of each session will set the range) |
@@ -52,7 +43,7 @@ Raw captures and datasets stay local (`data/`, not in git).
 
 | Capture | Hands | Cameras | Episodes | Result |
 |---|---|---|---|---|
-| first test, pick and place | right | head + right gripper | 11 (0.9 min) | first real run; the capture in the top preview |
+| first test, pick and place | right | head + right gripper | 11 (0.9 min) | first real run |
 | kitting: "pick the black object and place it inside the box" | right | head + right gripper | 155 (12.1 min) | used for GR00T training in h2r_il |
 | **bin picking**: "place the parts from the box into the bin" (2026-11-24, 4 sessions) | **left** | head + left gripper | 12 (19.7 min) | left pose measured from the markers in 99.4 % of frames (median per episode); jaw tags seen by the left gripper camera in 98–100 % of frames; gripper value from `gripper_minmax.py --gripper left --measure separation --group session`. Episodes are long (40–165 s, one box emptied per episode) |
 | **two grippers**: "fold the box with both grippers" (2026-11-24) | **both** | head only | 4 (3.8 min) | pose measured in 54–72 % of frames for the right gripper and 70–97 % for the left (the rest held from the last pose); without wrist cameras the gripper value comes from head-camera jaw sightings in only 3–44 % of frames, so it is not usable yet. Preview above |
