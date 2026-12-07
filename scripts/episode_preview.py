@@ -30,9 +30,9 @@ import numpy as np, cv2, yaml, pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "collection"))
-from state_sources import row_frames, scaled_K      # noqa: E402
+from state_sources import SLOTS, row_frames, scaled_K      # noqa: E402
 
-GRIP = {"right": 13, "left": 6}               # gripper column of the 14-d h2r state
+GRIP = {hand: s["grip"] for hand, s in SLOTS.items()}     # gripper column of the 14-d h2r state: right 13, left 12
 
 
 def main():

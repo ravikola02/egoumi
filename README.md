@@ -2,7 +2,8 @@
 
 
 A non-powered, UMI-style handheld gripper that you close with a thumb + index pinch, tracked with ArUco markers
-from an egocentric **head** camera, so that human demonstrations can become robot-learning datasets.
+from an egocentric **head** camera, so that human demonstrations can become robot-learning datasets. There is one
+gripper per hand (right and left, each with its own marker IDs), used alone or both at once.
 
 It builds on my [**h2r_collection**](https://github.com/ravikola02/h2r_collection) pipeline (egocentric head video →
 HaWoR hand pose + head SLAM → LeRobot dataset). The goal is a `--source gripper` mode there that replaces the
@@ -17,6 +18,13 @@ from the ArUco markers (purple, with its TCP path) and the head camera from mask
 Bottom: gripper TCP position (x, y, z) and the jaw width from
 the gripper camera. No ground truth here; the 3D views are levelled with the gripper's own up axis and the table plane
 is placed approximately (display only).*
+
+[![Real two-gripper capture: head recording with both reconstructed grippers, front view and ego view](assets/preview_dual.gif)](assets/preview_dual.mp4)
+
+*Real two-gripper capture, box-folding episode ([mp4](assets/preview_dual.mp4), made with `scripts/dual_preview.py`).
+**Left:** the head camera with both reconstructed grippers overlaid. **Middle, front view / right, ego view:** right
+gripper purple, left gripper cyan, head camera orange, in a gravity-aligned table frame (display only). Head camera
+only, no wrist cameras in this test.*
 
 [![Simulated capture: head recording, side view and ego view with ground truth, TCP error and jaw width](assets/preview_pick_place.gif)](assets/preview_pick_place.mp4)
 
@@ -34,9 +42,24 @@ Made with `scripts/episode_preview.py` + `scripts/preview_gripper.py --style pre
 | `sim/`: synthetic head-camera episodes (textured CAD, ArUco stickers, hand stand-in, wood-grain table, object, head bob, tremor, blur, noise) in HaWoR's frame layout, with ground truth | working |
 | `umi_pipe/` + `scripts/gripper_pose.py`: subpixel ArUco → multi-tag PnP (SQPNP + LM, outlier rejection, single-tag disambiguation) → joint body + jaw refinement → jaw width → world TCP pose | working in sim and on real captures (body pose found in every frame of the real episode above, 2–3 px reprojection most of the time) |
 | `scripts/preview_gripper.py` (+ `scripts/episode_preview.py` for a collection episode): the previews above, the gripper counterpart of HaWoR's MANO cam/world visualisation; side view, `--ego` chase view; runs on real episodes without ground truth | working |
-| `collection/`: 3-camera capture (head + 2 gripper/wrist cams) → audio sync → browser tagger → frame-exact clips → LeRobot v3.0 / v2.1, the h2r_collection flow without HaWoR ([details](collection/README.md)) | working: tested on the h2r_collection Sample session, a rendered capture and a real gripper capture (11 pick-and-place episodes; wrist offset found from audio at confidence 103; no left wrist camera) |
+| `collection/`: 3-camera capture (head + 2 gripper/wrist cams) → audio sync → browser tagger → frame-exact clips → LeRobot v3.0 / v2.1, the h2r_collection flow without HaWoR ([details](collection/README.md)) | working: tested on the h2r_collection Sample session, a rendered capture and four real gripper captures (see [Real captures](#real-captures)) |
 | Trajectories in the dataset: `--state-source aruco` reconstructs the gripper TCP from the head clips (14-d h2r_collection layout); with sim ground truth the same dataset also gets `observation.state_gt` / `action_gt` | working in sim and on real captures: gripper value from the gripper (wrist) camera; causal EMA α 0.18 on the predicted pose, position and orientation (chosen by the h2r delta-noise criterion, `sim/ema_sweep.py`); head-camera motion from masked DROID-SLAM with Metric3D scale. Real capture: the mount-based jaw fit needs a calibrated gripper-camera mount and lens, so the gripper value there comes from `scripts/gripper_minmax.py` (jaw-tag image position normalised between the most open and most closed seen; a full open/close at the start of each session will set the range) |
 | `sim/render_capture.py`: rendered raw capture (head camera, gripper GoPro, blank second wrist feed, skewed clocks, clap soundtrack) + `sim/check_capture_sync.py` (sync and cut accuracy against ground truth) | working |
+
+## Real captures
+All four went through `collection/` with `--state-source aruco --image-size auto` (masked DROID-SLAM for the head).
+Raw captures and datasets stay local (`data/`, not in git).
+
+| Capture | Hands | Cameras | Episodes | Result |
+|---|---|---|---|---|
+| first test, pick and place | right | head + right gripper | 11 (0.9 min) | first real run; the capture in the top preview |
+| kitting: "pick the black object and place it inside the box" | right | head + right gripper | 155 (12.1 min) | used for GR00T training in h2r_il |
+| **bin picking**: "place the parts from the box into the bin" (2026-11-24, 4 sessions) | **left** | head + left gripper | 12 (19.7 min) | left pose measured from the markers in 99.4 % of frames (median per episode); jaw tags seen by the left gripper camera in 98–100 % of frames; gripper value from `gripper_minmax.py --gripper left --measure separation --group session`. Episodes are long (40–165 s, one box emptied per episode) |
+| **two grippers**: "fold the box with both grippers" (2026-11-24) | **both** | head only | 4 (3.8 min) | pose measured in 54–72 % of frames for the right gripper and 70–97 % for the left (the rest held from the last pose); without wrist cameras the gripper value comes from head-camera jaw sightings in only 3–44 % of frames, so it is not usable yet. Preview above |
+
+The two November tests show that each hand works on its own gripper with its own markers (left-hand bin picking) and
+that both grippers can be tracked in one head view (box folding). For two-handed data, record both gripper cameras
+(`right_w_cam` and `left_w_cam`): the head camera alone sees the jaw tags too rarely.
 
 ## Known limitations
 - No camera calibration yet: the Osmo Nano intrinsics are the nominal 600 px pinhole (no lens distortion), so real
@@ -49,7 +72,10 @@ Made with `scripts/episode_preview.py` + `scripts/preview_gripper.py --style pre
   tags, normalised per recording session). Pass `--gripper left` for the left-hand gripper (tags 16/17, `left.gripper`).
 - The Osmo Nano head records 4:3 (1920x1440) in some modes; the default `--image-size 1280x720` squashes it. Use
   `--image-size auto` (each camera keeps its aspect at 720 px height).
-- The dataset world is the first head-camera frame (as h2r_collection), not gravity-aligned.
+- The dataset world is the first head-camera frame (as h2r_collection), not gravity-aligned. The gravity frame in
+  `dual_preview.py` is for display only; downstream co-training (h2r_il) gravity-aligns each episode itself.
+- Two grippers in view: one gripper often hides the other's tags, so poses are held for longer stretches than with
+  one gripper (27–45 % of frames for the right gripper in the box-folding test).
 
 ## Recording
 Cameras are DJI Osmo Nanos, as in h2r_collection (head + one on the gripper). Settings, mounts and the per-session
@@ -57,26 +83,37 @@ checklist (4K head, stabilization off, landscape locked, a clap at the start of 
 [docs/recording_setup_osmo_nano.md](docs/recording_setup_osmo_nano.md).
 
 ## Printing the markers
-[`assets/print/egoumi_aruco_markers.pdf`](assets/print/egoumi_aruco_markers.pdf) holds all eight markers the pipeline
-uses (DICT_4X4_50, IDs 0–7) at exact size on one A4 page, with a back page that, printed double-sided, puts each
+Each gripper has its own sheet of eight markers (DICT_4X4_50): the right-hand gripper
+[`assets/print/egoumi_aruco_markers.pdf`](assets/print/egoumi_aruco_markers.pdf) (IDs 0–7), the left-hand gripper
+[`assets/print/egoumi_aruco_markers_left.pdf`](assets/print/egoumi_aruco_markers_left.pdf) (IDs 10–17). Each sheet
+holds its markers at exact size on one A4 page, with a back page that, printed double-sided, puts each
 marker's placement (part, face and which edge is the top) directly behind it. Print at **100 % / Actual size**,
 **double-sided, flip on the long edge**, check the 100 mm bar, and cut along the dashed lines without trimming the
-white border. It is generated from `configs/gripper_markers.yaml`:
-`python3 scripts/make_marker_sheet.py` (add `--flip short` if your printer flips on the short edge).
+white border. Both are generated from `configs/gripper_markers.yaml`:
+`python3 scripts/make_marker_sheet.py --gripper right` / `--gripper left` (add `--flip short` if your printer flips
+on the short edge).
 
-| IDs | Where | Marker | Cut size |
-|---|---|---|---|
-| 0–3 | cube: rear, top, left, right faces | 60 mm | 70 mm (whole face) |
-| 4, 5 | top cover: left and right wings (where the mirrors were) | 35 mm | 45 mm |
-| 6, 7 | finger holders: top pads (left = thumb, right = index) | 18 mm | 20 mm |
+| Right IDs | Left IDs | Where | Marker | Cut size |
+|---|---|---|---|---|
+| 0–3 | 10–13 | cube: rear, top, left, right faces | 60 mm | 70 mm (whole face) |
+| 4, 5 | 14, 15 | top cover: left and right wings (where the mirrors were) | 35 mm | 45 mm |
+| 6, 7 | 16, 17 | finger holders: top pads (right hand: left = thumb, right = index; left hand: mirrored) | 18 mm | 20 mm |
 
-**Second gripper (left hand).** `configs/gripper_markers.yaml` has a second gripper, `left`: the same body and marker
-positions with the rings swapped, and marker IDs **10–17** so both grippers can be in view at once. Its sheet is
-[`assets/print/egoumi_aruco_markers_left.pdf`](assets/print/egoumi_aruco_markers_left.pdf)
-(`python3 scripts/make_marker_sheet.py --gripper left`); its parts come from `cad/export_left_hand.py`: in the v3
-gripper only the two finger holders differ (rings swapped); covers, grip, cube and TPU fingers are the same for both hands. In the dataset the right gripper fills `right.*` and its gripper
-camera `right_w_cam`, the left one `left.*` and `left_w_cam` (`--grippers right` keeps a one-gripper dataset).
-Sim results for both: [sim/README.md](sim/README.md#two-grippers-2026-11-23).
+## Both hands
+`configs/gripper_markers.yaml` defines two grippers, `right` and `left`: the same body and marker positions, rings
+swapped, and separate marker IDs so both can be in view at once. Parts: in the v3 gripper only the two finger holders
+differ (`cad/export_left_hand.py` makes the left-hand pair); covers, grip, cube and TPU fingers are shared.
+
+| | right hand | left hand |
+|---|---|---|
+| marker IDs | 0–7 | 10–17 |
+| gripper camera folder | `right_w_cam` | `left_w_cam` |
+| dataset slots (14-d h2r layout) | `right.eef.*` (6–11), `right.gripper` (13) | `left.eef.*` (0–5), `left.gripper` (12) |
+| per-hand scripts: `gripper_pose.py`, `preview_gripper.py`, `episode_preview.py`, `gripper_minmax.py`, `segment_by_wrist_activity.py`, `make_marker_sheet.py` | `--gripper right` (default) | `--gripper left` |
+
+`convert_to_lerobot.py --grippers` picks which grippers to track (default: all in the layout; `--grippers left` or
+`right` for a one-hand dataset, `right,left` for both). An untracked hand's slots stay zero. Sim results for both:
+[sim/README.md](sim/README.md#two-grippers-2026-11-23); real ones: [Real captures](#real-captures).
 
 ## Quick start: capture → LeRobot dataset
 ```bash
@@ -147,7 +184,9 @@ configs/        marker layouts (body frame = CAD assembly frame, metres), sim ca
 docs/           pipeline plan for h2r_collection, print notes
 sim/            episode + raw-capture renderers, sync/cut checker, mesh export, one-command test runner
 umi_pipe/       shared model / rendering / pose-estimation code
-scripts/        gripper_pose.py (pipeline), preview_gripper.py (preview)
+scripts/        gripper_pose.py (pipeline), preview_gripper.py / episode_preview.py (one gripper), dual_preview.py +
+                export_viewer.py (both grippers), gripper_minmax.py, segment_by_wrist_activity.py, make_marker_sheet.py
+viewer/         browser 3D viewer for export_viewer.py output
 assets/         README media
 ```
 
